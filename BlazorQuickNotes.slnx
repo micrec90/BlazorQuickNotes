@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BlazorQuickNotes.Client/BlazorQuickNotes.Client.csproj" />
+    <Project Path="src/BlazorQuickNotes.Core/BlazorQuickNotes.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BlazorQuickNotes.Client.Tests/BlazorQuickNotes.Client.Tests.csproj" />
+    <Project Path="tests/BlazorQuickNotes.Core.Tests/BlazorQuickNotes.Core.Tests.csproj" />
+  </Folder>
+</Solution>
