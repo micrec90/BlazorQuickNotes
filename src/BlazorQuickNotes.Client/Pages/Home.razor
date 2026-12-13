@@ -3,6 +3,8 @@
 @using BlazorQuickNotes.Client.Services
 @using BlazorQuickNotes.Core.Models
 @using BlazorQuickNotes.Core.Services
+@using Microsoft.AspNetCore.Components.Forms
+@using System.IO
 @inject NotesStateService NotesState
 
 <PageTitle>BlazorQuickNotes - Quick Notes &amp; Export</PageTitle>
@@ -18,7 +20,7 @@ else
     <div class="row g-3">
         <!-- Note Sidebar -->
         <div class="col-md-4 col-lg-3">
-            <div class="card">
+            <div class="card mb-3">
                 <div class="card-header d-flex justify-content-between align-items-center py-2">
                     <span class="fw-semibold small">Notes</span>
                     <button type="button"
@@ -45,6 +47,31 @@ else
                                 </span>
                             }
                         </button>
+                    }
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header fw-semibold small py-2">JSON Backup</div>
+                <div class="card-body py-2">
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button"
+                                class="btn btn-outline-secondary btn-sm"
+                                @onclick="() => NotesState.DownloadBackupJsonAsync()">
+                            Export JSON
+                        </button>
+
+                        <label class="btn btn-outline-secondary btn-sm mb-0">
+                            Import JSON
+                            <InputFile OnChange="HandleBackupImportAsync" accept=".json,application/json" class="d-none" />
+                        </label>
+                    </div>
+
+                    @if (_backupStatus is not null)
+                    {
+                        <div class="alert @(_backupStatus.Success ? "alert-success" : "alert-danger") py-1 px-2 mt-2 mb-0 small" role="alert">
+                            @_backupStatus.Message
+                        </div>
                     }
                 </div>
             </div>
@@ -199,6 +226,25 @@ else
         await NotesState.AddItemAsync(noteId, _newItemKind, _newItemText);
         _newItemText = string.Empty;
     }
+
+    private NotesStateService.NotesImportResult? _backupStatus;
+
+    private async Task HandleBackupImportAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null)
+        {
+            return;
+        }
+
+        const long maxBytes = 5 * 1024 * 1024;
+        using var stream = file.OpenReadStream(maxBytes);
+        using var reader = new StreamReader(stream);
+        var json = await reader.ReadToEndAsync();
+
+        _backupStatus = await NotesState.ImportNotesJsonAsync(json);
+    }
+
 
     private async Task HandleInputKeyDownAsync(KeyboardEventArgs e)
     {

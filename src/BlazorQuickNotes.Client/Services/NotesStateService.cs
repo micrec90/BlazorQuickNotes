@@ -235,5 +235,63 @@ namespace BlazorQuickNotes.Client.Services
         }
 
         private void NotifyChanged() => OnChange?.Invoke();
+
+        public sealed record NotesImportResult(bool Success, string Message);
+
+        public string ExportAllNotesJson()
+        {
+            return JsonSerializer.Serialize(_notes, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            });
+        }
+
+        public async Task<NotesImportResult> ImportNotesJsonAsync(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return new NotesImportResult(false, "The selected JSON file is empty.");
+
+            List<NoteDocument>? imported;
+            try
+            {
+                imported = JsonSerializer.Deserialize<List<NoteDocument>>(json, SerializerOptions);
+            }
+            catch (JsonException)
+            {
+                return new NotesImportResult(false, "Invalid JSON format. Existing notes were kept.");
+            }
+
+            if (imported is null || imported.Count == 0)
+                return new NotesImportResult(false, "JSON does not contain any valid notes. Existing notes were kept.");
+
+            _notes.Clear();
+            _notes.AddRange(imported);
+            ActiveNoteId = _notes[0].Id;
+
+            await SaveToStorageAsync();
+            NotifyChanged();
+
+            return new NotesImportResult(true, $"Restored {_notes.Count} note(s) from backup.");
+        }
+
+        public async Task<bool> DownloadBackupJsonAsync()
+        {
+            var json = ExportAllNotesJson();
+            var fileName = $"quick-notes-backup-{DateTime.Today:yyyy-MM-dd}.json";
+            try
+            {
+                return await jsRuntime.InvokeAsync<bool>(
+                    "quickNotesInterop.downloadFile",
+                    fileName,
+                    "application/json;charset=utf-8",
+                    json);
+            }
+            catch (JSException)
+            {
+                return false;
+            }
+        }
+
     }
 }
