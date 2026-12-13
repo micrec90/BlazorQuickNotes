@@ -1,3 +1,5 @@
+using BlazorQuickNotes.Client.Services;
+using BlazorQuickNotes.Core.Services;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
@@ -12,6 +14,8 @@ namespace BlazorQuickNotes.Client
             builder.RootComponents.Add<HeadOutlet>("head::after");
 
             builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
+            builder.Services.AddSingleton<NoteDocumentService>();
+            builder.Services.AddScoped<NotesStateService>();
 
             await builder.Build().RunAsync();
         }

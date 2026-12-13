@@ -1,7 +1,220 @@
 ﻿@page "/"
+@implements IDisposable
+@using BlazorQuickNotes.Client.Services
+@using BlazorQuickNotes.Core.Models
+@using BlazorQuickNotes.Core.Services
+@inject NotesStateService NotesState
 
-<PageTitle>Home</PageTitle>
+<PageTitle>BlazorQuickNotes — Quick Notes &amp; Export</PageTitle>
 
-<h1>Hello, world!</h1>
+@if (!NotesState.IsInitialized)
+{
+    <p class="text-muted">Loading notes...</p>
+}
+else
+{
+    var activeNote = NotesState.ActiveNote!;
 
-Welcome to your new app.
+    <div class="row g-3">
+        <!-- Note Sidebar -->
+        <div class="col-md-4 col-lg-3">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center py-2">
+                    <span class="fw-semibold small">Notes</span>
+                    <button type="button"
+                            class="btn btn-primary btn-sm py-0 px-2"
+                            @onclick="HandleNewNoteAsync">
+                        + New
+                    </button>
+                </div>
+                <div class="list-group list-group-flush">
+                    @foreach (var note in NotesState.Notes)
+                    {
+                        var isSelected = note.Id == activeNote.Id;
+                        <button type="button"
+                                class="list-group-item list-group-item-action d-flex justify-content-between align-items-center small @(isSelected ? "active" : "")"
+                                @onclick="() => NotesState.SelectNote(note.Id)">
+                            <span class="text-truncate">@(string.IsNullOrWhiteSpace(note.Title) ? "Untitled Note" : note.Title)</span>
+                            @if (NotesState.Notes.Count > 1)
+                            {
+                                <span class="ms-2 opacity-75"
+                                      title="Delete note"
+                                      @onclick:stopPropagation="true"
+                                      @onclick="() => NotesState.DeleteNoteAsync(note.Id)">
+                                    ×
+                                </span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Note Editor & Export -->
+        <div class="col-md-8 col-lg-9">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <input type="text"
+                               class="form-control form-control-lg fw-semibold flex-grow-1"
+                               value="@activeNote.Title"
+                               placeholder="Note title..."
+                               @onchange="e => NotesState.UpdateTitleAsync(activeNote.Id, e.Value?.ToString() ?? string.Empty)" />
+                    </div>
+
+                    <!-- Add New Item Row -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-3">
+                            <select class="form-select form-select-sm" @bind="_newItemKind">
+                                <option value="@NoteItemKind.Checkbox">☐ Checkbox</option>
+                                <option value="@NoteItemKind.Bullet">• Bullet</option>
+                                <option value="@NoteItemKind.Arrow">→ Arrow</option>
+                                <option value="@NoteItemKind.PlainText">¶ Plain Text</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-7">
+                            <input type="text"
+                                   class="form-control form-control-sm"
+                                   placeholder="Add a line, task, or bullet..."
+                                   @bind="_newItemText"
+                                   @onkeydown="HandleInputKeyDownAsync" />
+                        </div>
+                        <div class="col-sm-2">
+                            <button type="button"
+                                    class="btn btn-outline-primary btn-sm w-100"
+                                    @onclick="() => AddCurrentItemAsync(activeNote.Id)">
+                                Add Line
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Note Items List -->
+                    @if (activeNote.Items.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">Empty note. Add a checkbox or bullet above.</p>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-column gap-2">
+                            @foreach (var item in activeNote.Items)
+                            {
+                                <div class="d-flex align-items-center gap-2 border rounded px-2 py-1">
+                                    @if (item.Kind == NoteItemKind.Checkbox)
+                                    {
+                                        <input type="checkbox"
+                                               class="form-check-input mt-0"
+                                               checked="@item.IsChecked"
+                                               @onchange="() => NotesState.ToggleCheckboxAsync(activeNote.Id, item.Id)" />
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-semibold text-muted" style="width: 1.25rem; text-align: center;">
+                                            @NoteDocumentService.GetSymbol(item)
+                                        </span>
+                                    }
+
+                                    <input type="text"
+                                           class="form-control form-control-sm border-0 @(item.Kind == NoteItemKind.Checkbox && item.IsChecked ? "text-decoration-line-through text-muted" : "")"
+                                           value="@item.Text"
+                                           @onchange="e => NotesState.UpdateItemTextAsync(activeNote.Id, item.Id, e.Value?.ToString() ?? string.Empty)" />
+
+                                    <select class="form-select form-select-sm w-auto"
+                                            value="@item.Kind"
+                                            @onchange="e => HandleKindChangedAsync(activeNote.Id, item.Id, e)">
+                                        <option value="@NoteItemKind.Checkbox">Checkbox</option>
+                                        <option value="@NoteItemKind.Bullet">Bullet (•)</option>
+                                        <option value="@NoteItemKind.Arrow">Arrow (→)</option>
+                                        <option value="@NoteItemKind.PlainText">Plain</option>
+                                    </select>
+
+                                    <button type="button"
+                                            class="btn btn-outline-danger btn-sm py-0 px-2"
+                                            title="Remove line"
+                                            @onclick="() => NotesState.RemoveItemAsync(activeNote.Id, item.Id)">
+                                        ×
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Export Document Card -->
+            <div class="card">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+                    <span class="fw-semibold small">Export Document</span>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button"
+                                class="btn @(_previewFormat == ExportFormat.Markdown ? "btn-dark" : "btn-outline-dark")"
+                                @onclick="() => _previewFormat = ExportFormat.Markdown">
+                            Markdown (.md)
+                        </button>
+                        <button type="button"
+                                class="btn @(_previewFormat == ExportFormat.PlainText ? "btn-dark" : "btn-outline-dark")"
+                                @onclick="() => _previewFormat = ExportFormat.PlainText">
+                            Text (.txt)
+                        </button>
+                        <button type="button"
+                                class="btn @(_previewFormat == ExportFormat.HtmlDocument ? "btn-dark" : "btn-outline-dark")"
+                                @onclick="() => _previewFormat = ExportFormat.HtmlDocument">
+                            HTML Doc (.html)
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    @{
+                        var exportPreview = NotesState.BuildExport(activeNote, _previewFormat);
+                    }
+                    <pre class="bg-light border rounded p-2 small mb-3" style="max-height: 220px; overflow: auto;">@exportPreview.Content</pre>
+                    <button type="button"
+                            class="btn btn-success btn-sm"
+                            @onclick="() => NotesState.DownloadExportAsync(activeNote, _previewFormat)">
+                        Download @exportPreview.FileName
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private NoteItemKind _newItemKind = NoteItemKind.Checkbox;
+    private string _newItemText = string.Empty;
+    private ExportFormat _previewFormat = ExportFormat.Markdown;
+
+    protected override async Task OnInitializedAsync()
+    {
+        NotesState.OnChange += HandleStateChanged;
+        await NotesState.InitializeAsync();
+    }
+
+    private Task HandleNewNoteAsync() => NotesState.CreateNoteAsync("New Note");
+
+    private async Task AddCurrentItemAsync(Guid noteId)
+    {
+        if (string.IsNullOrWhiteSpace(_newItemText))
+            return;
+
+        await NotesState.AddItemAsync(noteId, _newItemKind, _newItemText);
+        _newItemText = string.Empty;
+    }
+
+    private async Task HandleInputKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && NotesState.ActiveNote is not null)
+            await AddCurrentItemAsync(NotesState.ActiveNote.Id);
+    }
+
+    private Task HandleKindChangedAsync(Guid noteId, Guid itemId, ChangeEventArgs e)
+    {
+        if (e.Value is not null && Enum.TryParse<NoteItemKind>(e.Value.ToString(), out var kind))
+            return NotesState.ChangeItemKindAsync(noteId, itemId, kind);
+
+        return Task.CompletedTask;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => NotesState.OnChange -= HandleStateChanged;
+}
